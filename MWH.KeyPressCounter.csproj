@@ -37,6 +37,9 @@
     <None Remove="server\**\*" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="KeyPressCounter.SmokeTests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="MinVer" Version="8.0.0" PrivateAssets="All" />
     <PackageReference Include="SharpHook" Version="8.0.3" />
     <PackageReference Include="System.Management" Version="11.0.0" />

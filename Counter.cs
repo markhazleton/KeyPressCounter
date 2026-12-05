@@ -10,27 +10,39 @@ public class Counter
     private int maxPerInterval;
     private int intervalsWithoutIncrement;
     private int longestIntervalWithoutIncrement;
-    private readonly object lockObject = new();
+    private readonly object lockObject;
+
+    public Counter() : this(new object())
+    {
+    }
+
+    internal Counter(object lockObject)
+    {
+        this.lockObject = lockObject;
+    }
 
     /// <summary>
     /// Gets the current count within the active interval.
     /// </summary>
-    public int CurrentCount => currentCount;
+    public int CurrentCount
+    {
+        get { lock (lockObject) return currentCount; }
+    }
 
     /// <summary>
     /// Gets the total count since the counter was last reset.
     /// </summary>
-    public int TotalCount => totalCount;
+    public int TotalCount => GetSnapshot().TotalCount;
 
     /// <summary>
     /// Gets the maximum count recorded in any interval.
     /// </summary>
-    public int MaxPerInterval => maxPerInterval;
+    public int MaxPerInterval => GetSnapshot().MaxPerInterval;
 
     /// <summary>
     /// Gets the longest period (in intervals) during which no increments were recorded.
     /// </summary>
-    public int LongestIntervalWithoutIncrement => longestIntervalWithoutIncrement;
+    public int LongestIntervalWithoutIncrement => GetSnapshot().LongestIntervalWithoutIncrement;
 
     /// <summary>
     /// Increments both the current and total counters atomically.
@@ -48,7 +60,9 @@ public class Counter
     /// <summary>
     /// Updates the metrics at the end of an interval, including max values and tracking periods of inactivity.
     /// </summary>
-    public void UpdateIntervalMetrics()
+    public void UpdateIntervalMetrics() => UpdateIntervalMetrics(includeEmptyInterval: true);
+
+    internal void UpdateIntervalMetrics(bool includeEmptyInterval)
     {
         lock (lockObject)
         {
@@ -57,9 +71,13 @@ public class Counter
                 maxPerInterval = currentCount;
             }
 
-            if (currentCount == 0)
+            if (currentCount == 0 && includeEmptyInterval)
             {
                 intervalsWithoutIncrement++;
+            }
+            else
+            {
+                intervalsWithoutIncrement = 0;
             }
 
             if (intervalsWithoutIncrement > longestIntervalWithoutIncrement)
@@ -79,9 +97,19 @@ public class Counter
     {
         lock (lockObject)
         {
+            currentCount = 0;
             totalCount = 0;
             maxPerInterval = 0;
+            intervalsWithoutIncrement = 0;
             longestIntervalWithoutIncrement = 0;
+        }
+    }
+
+    internal CounterSnapshot GetSnapshot()
+    {
+        lock (lockObject)
+        {
+            return new CounterSnapshot(totalCount, maxPerInterval, longestIntervalWithoutIncrement);
         }
     }
 
@@ -91,6 +119,16 @@ public class Counter
     /// <returns>A formatted string showing counter statistics</returns>
     public override string ToString()
     {
-        return $"Total Count: {TotalCount}, Current Count: {CurrentCount}, Max Per Interval: {MaxPerInterval}, Longest Interval Without Increment: {LongestIntervalWithoutIncrement}";
+        lock (lockObject)
+        {
+            return $"Total Count: {totalCount}, Current Count: {currentCount}, Max Per Interval: {maxPerInterval}, Longest Interval Without Increment: {longestIntervalWithoutIncrement}";
+        }
     }
+}
+
+internal readonly record struct CounterSnapshot(int TotalCount, int MaxPerInterval, int LongestIntervalWithoutIncrement)
+{
+    internal double PeakPerMinute(int intervalSeconds) => MaxPerInterval * 60.0 / intervalSeconds;
+
+    internal double LongestInactiveMinutes(int intervalSeconds) => LongestIntervalWithoutIncrement * (intervalSeconds / 60.0);
 }

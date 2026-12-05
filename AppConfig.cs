@@ -11,6 +11,12 @@ public class AppConfig
     // Constants for configuration
     private const string APP_NAME = "MWH.KeyPressCounter";
     private const string RUN_REGISTRY_KEY = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
+    internal const int DefaultLogIntervalSeconds = 60;
+    private const int DefaultIdleThresholdSeconds = 300;
+    private const int MaxLogIntervalSeconds = int.MaxValue / 1000;
+    private const uint MaxIdleThresholdSeconds = uint.MaxValue / 1000;
+    private int logIntervalSeconds = DefaultLogIntervalSeconds;
+    private int idleThresholdSeconds = DefaultIdleThresholdSeconds;
 
     // Default configuration values
     /// <summary>
@@ -31,7 +37,13 @@ public class AppConfig
     /// <summary>
     /// Gets or sets the interval in seconds between activity log entries.
     /// </summary>
-    public int LogIntervalSeconds { get; set; } = 60;
+    public int LogIntervalSeconds
+    {
+        get => logIntervalSeconds;
+        set => logIntervalSeconds = value is > 0 and <= MaxLogIntervalSeconds
+            ? value
+            : DefaultLogIntervalSeconds;
+    }
 
     /// <summary>
     /// Gets or sets whether the application should start with Windows.
@@ -51,7 +63,13 @@ public class AppConfig
     /// <summary>
     /// Gets or sets the idle threshold in seconds before user is considered inactive.
     /// </summary>
-    public int IdleThresholdSeconds { get; set; } = 300; // 5 minutes
+    public int IdleThresholdSeconds
+    {
+        get => idleThresholdSeconds;
+        set => idleThresholdSeconds = value > 0 && value <= MaxIdleThresholdSeconds
+            ? value
+            : DefaultIdleThresholdSeconds;
+    }
 
     /// <summary>
     /// Path to the configuration file in the user's AppData folder.

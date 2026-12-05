@@ -20,10 +20,10 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
     private readonly string dailyLogFilePath = null!;
     private System.Timers.Timer dailyLogTimer = null!;
     private TaskPoolGlobalHook? globalHook;
-    private readonly Counter keyPressCounter = new();
+    private readonly ActivityStatistics activity = new();
+    private readonly DailySummaryLog dailySummaryLog = null!;
     private readonly string logFilePath = null!;
     private System.Timers.Timer logTimer = null!;
-    private readonly Counter mouseClickCounter = new();
     private NotifyIcon trayIcon = null!;
     
     // System performance monitoring
@@ -34,6 +34,7 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
     
     // Track if Dispose has been called
     private bool disposed;
+    private readonly object dailyTimerGate = new();
 
     /// <summary>
     /// Initializes a new instance of the CustomApplicationContext class.
@@ -47,6 +48,7 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
             
             // Load application configuration
             config = AppConfig.Load();
+            dailySummaryLog = new DailySummaryLog(activity, config.LogIntervalSeconds);
             dailyLogFilePath = config.GetDailySummaryLogPath();
             logFilePath = config.GetActivityLogPath();
 
@@ -170,8 +172,7 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
             if (MessageBox.Show("Are you sure you want to reset all counters?", "Confirm Reset",
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
             {
-                keyPressCounter.ResetTotalMetrics();
-                mouseClickCounter.ResetTotalMetrics();
+                activity.SnapshotAndReset();
                 trayIcon.ShowBalloonTip(SHORT_NOTIFICATION_DURATION, "Reset Complete", "All counters have been reset.", ToolTipIcon.Info);
             }
         });
@@ -213,7 +214,7 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
     {
         if (statsForm == null || statsForm.IsDisposed)
         {
-            statsForm = new StatsForm(keyPressCounter, mouseClickCounter, performanceMonitor);
+            statsForm = new StatsForm(activity, performanceMonitor, config.LogIntervalSeconds);
             statsForm.FormClosed += (s, e) => statsForm = null;
             statsForm.Show();
         }
@@ -379,9 +380,8 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
     /// </summary>
     private static TimeSpan GetRemainingTimeUntilEndOfDay()
     {
-        DateTime now = DateTime.Now;
-        DateTime endOfDay = new DateTime(now.Year, now.Month, now.Day).AddDays(1);
-        return endOfDay - now;
+        DateTimeOffset now = DateTimeOffset.Now;
+        return new DateTimeOffset(now.Date.AddDays(1)) - now;
     }
 
     /// <summary>
@@ -415,21 +415,19 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
     {
         try
         {
-            // Skip logging if the user is idle and idle detection is enabled
-            if (config.DetectIdlePeriods && UserIdleDetector.IsUserIdle(config.IdleThresholdSeconds))
+            bool skipLog = config.DetectIdlePeriods && UserIdleDetector.IsUserIdle(config.IdleThresholdSeconds);
+            ActivitySnapshot snapshot = activity.CompleteInterval(includeEmptyInterval: !skipLog);
+            if (skipLog)
             {
                 Debug.WriteLine("Skipping logging due to user idle state");
                 return;
             }
-            
-            keyPressCounter.UpdateIntervalMetrics();
-            mouseClickCounter.UpdateIntervalMetrics();
 
             string log = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}: " +
-                         $"Keystrokes: {keyPressCounter.TotalCount}, " +
-                         $"Mouse Clicks: {mouseClickCounter.TotalCount}, " +
-                         $"Max Keystrokes/Min: {keyPressCounter.MaxPerInterval}, " +
-                         $"Max Clicks/Min: {mouseClickCounter.MaxPerInterval}";
+                         $"Keystrokes: {snapshot.Keystrokes.TotalCount}, " +
+                         $"Mouse Clicks: {snapshot.Clicks.TotalCount}, " +
+                         $"Max Keystrokes/Min: {snapshot.Keystrokes.PeakPerMinute(config.LogIntervalSeconds):0.##}, " +
+                         $"Max Clicks/Min: {snapshot.Clicks.PeakPerMinute(config.LogIntervalSeconds):0.##}";
             
             await File.AppendAllTextAsync(logFilePath, $"{log}{Environment.NewLine}");
         }
@@ -447,25 +445,32 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
     {
         try
         {
-            double averageClicksPerMinute = mouseClickCounter.TotalCount / 1440.0; // 1440 minutes in a day
-            string log = $"{DateTime.Now:yyyy-MM-dd}: " +
-                         $"Total Keystrokes: {keyPressCounter.TotalCount}, " +
-                         $"Total Mouse Clicks: {mouseClickCounter.TotalCount}, " +
-                         $"Avg Clicks/Min: {averageClicksPerMinute:F2}, " +
-                         $"Longest No Click Period: {mouseClickCounter.LongestIntervalWithoutIncrement} minutes";
-            
-            await File.AppendAllTextAsync(dailyLogFilePath, $"{log}{Environment.NewLine}");
+            Task writeTask;
+            lock (dailyTimerGate)
+            {
+                if (disposed) return;
 
-            keyPressCounter.ResetTotalMetrics();
-            mouseClickCounter.ResetTotalMetrics();
+                writeTask = dailySummaryLog.CompleteDayAsync(e.SignalTime.Date.AddDays(-1),
+                    entry => File.AppendAllTextAsync(dailyLogFilePath, entry));
+            }
 
-            // Set up the timer for the next day
-            SetupDailyLogTimer();
+            await writeTask;
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"Failed to log daily summary: {ex}");
-            trayIcon.ShowBalloonTip(SHORT_NOTIFICATION_DURATION, "Logging Error", $"Failed to log daily summary: {ex.Message}", ToolTipIcon.Error);
+            lock (dailyTimerGate)
+            {
+                if (!disposed)
+                {
+                    trayIcon.ShowBalloonTip(SHORT_NOTIFICATION_DURATION, "Logging Error",
+                        $"Failed to log daily summary. The entry will be retried at the next rollover: {ex.Message}", ToolTipIcon.Error);
+                }
+            }
+        }
+        finally
+        {
+            SetupDailyLogTimer();
         }
     }
 
@@ -474,11 +479,16 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
     /// </summary>
     private void SetupDailyLogTimer()
     {
-        dailyLogTimer?.Dispose();
-        dailyLogTimer = new System.Timers.Timer(GetRemainingTimeUntilEndOfDay().TotalMilliseconds);
-        dailyLogTimer.Elapsed += LogDailySummary;
-        dailyLogTimer.AutoReset = false; // Only trigger once
-        dailyLogTimer.Enabled = true;
+        lock (dailyTimerGate)
+        {
+            if (disposed) return;
+
+            dailyLogTimer?.Dispose();
+            dailyLogTimer = new System.Timers.Timer(Math.Max(1, GetRemainingTimeUntilEndOfDay().TotalMilliseconds));
+            dailyLogTimer.Elapsed += LogDailySummary;
+            dailyLogTimer.AutoReset = false;
+            dailyLogTimer.Start();
+        }
     }
 
     /// <summary>
@@ -486,7 +496,7 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
     /// </summary>
     private void SetupLogTimer()
     {
-        logTimer = new System.Timers.Timer(config.LogIntervalSeconds * 1000); // Convert seconds to milliseconds
+        logTimer = new System.Timers.Timer(TimeSpan.FromSeconds(config.LogIntervalSeconds).TotalMilliseconds);
         logTimer.Elapsed += LogActivity;
         logTimer.AutoReset = true;
         logTimer.Enabled = true;
@@ -507,7 +517,7 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
                 if (config.DetectIdlePeriods && UserIdleDetector.IsUserIdle(config.IdleThresholdSeconds))
                     return;
                     
-                keyPressCounter.Increment();
+                activity.CountKeystroke();
             };
             
             globalHook.MousePressed += (sender, e) => 
@@ -516,7 +526,7 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
                 if (config.DetectIdlePeriods && UserIdleDetector.IsUserIdle(config.IdleThresholdSeconds))
                     return;
                     
-                mouseClickCounter.Increment();
+                activity.CountClick();
             };
             
             // Start the hook on a background thread to avoid blocking
@@ -555,21 +565,21 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
     /// <param name="disposing">true to release both managed and unmanaged resources; false to release only unmanaged resources.</param>
     protected override void Dispose(bool disposing)
     {
-        if (!disposed)
+        bool disposeResources;
+        lock (dailyTimerGate)
         {
-            if (disposing)
-            {
-                // Dispose managed resources
-                statsForm?.Dispose();
-                trayIcon?.Dispose();
-                logTimer?.Dispose();
-                dailyLogTimer?.Dispose();
-                globalHook?.Dispose();
-                performanceMonitor?.Dispose();
-            }
-
-            // Set the flag to prevent redundant calls
+            disposeResources = disposing && !disposed;
             disposed = true;
+        }
+
+        if (disposeResources)
+        {
+            logTimer?.Dispose();
+            dailyLogTimer?.Dispose();
+            globalHook?.Dispose();
+            statsForm?.Dispose();
+            trayIcon?.Dispose();
+            performanceMonitor?.Dispose();
         }
         
         base.Dispose(disposing);

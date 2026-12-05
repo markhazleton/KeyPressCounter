@@ -14,7 +14,7 @@ A lightweight Windows system tray utility that monitors keyboard and mouse input
 ### Input Monitoring
 - **Keystroke & Mouse Click Tracking** — counts total inputs since last reset
 - **Peak Activity Metrics** — tracks maximum keystrokes and clicks per minute
-- **Inactivity Detection** — measures longest continuous idle period in minutes
+- **Inactivity Detection** — shows the longest run of sampled intervals without mouse clicks, in minutes
 - **Idle Time Filtering** — optionally exclude idle periods from statistics (configurable threshold, default 5 minutes)
 
 ### System Performance Monitoring
@@ -115,11 +115,13 @@ Stored at `%APPDATA%\MWH.KeyPressCounter\config.json`. Created with defaults on 
 | `LogDirectory` | `Documents\` | Where log files are written |
 | `ActivityLogFileName` | `ActivityLog.txt` | Activity log file name |
 | `DailySummaryLogFileName` | `DailySummaryLog.txt` | Daily summary file name |
-| `LogIntervalSeconds` | `60` | Seconds between activity log entries |
+| `LogIntervalSeconds` | `60` | Seconds per activity sample (1 through 2,147,483) |
 | `StartWithWindows` | `false` | Synced with registry on each launch |
 | `MinimizeToTrayOnStart` | `true` | Start minimized to tray |
 | `DetectIdlePeriods` | `true` | Exclude idle time from statistics |
-| `IdleThresholdSeconds` | `300` | Seconds before user is considered idle |
+| `IdleThresholdSeconds` | `300` | Seconds before user is considered idle (1 through 4,294,967) |
+
+Out-of-range timing settings use the defaults above. Other valid settings in the same file still apply.
 
 ---
 
@@ -170,7 +172,9 @@ Every `LogIntervalSeconds` (default: 60), the activity timer calls `Counter.Upda
 - If `currentCount` is zero the interval is counted as idle; if it extends the `LongestIntervalWithoutIncrement` record, that record is updated
 - `currentCount` is reset to zero for the next interval
 
-Because the default interval is 60 seconds, peak rates are effectively per-minute. Changing `LogIntervalSeconds` scales the measurement accordingly.
+The dashboard and logs convert counts per sample to counts per minute. They
+convert the longest run of empty mouse samples to minutes using the same interval.
+The tray reset starts fresh totals, peak samples, and idle streaks.
 
 ### 3. Idle Detection
 
@@ -209,8 +213,8 @@ Static hardware details are read once at construction and cached in fields:
 
 Two `System.Timers.Timer` instances fire on the thread pool:
 
-- **Activity timer** — fires every `LogIntervalSeconds` seconds; calls `Counter.UpdateIntervalMetrics()` on both counters then appends one line to `ActivityLog.txt` via `File.AppendAllTextAsync`. Skipped entirely when the user is idle and idle detection is enabled.
-- **Daily summary timer** — fires once at midnight (interval set to remaining milliseconds in the current day); appends one summary line to `DailySummaryLog.txt`, resets both counters, then re-arms itself for the next midnight.
+- **Activity timer** — closes both activity samples every `LogIntervalSeconds` seconds. When idle filtering suppresses the log write, accumulated input still contributes to the sample and an empty filtered sample breaks the idle streak.
+- **Daily summary timer** — at local midnight, snapshots and resets both counters before writing the completed day's summary. Input received during the write belongs to the new period. Failed entries stay in memory and are retried at the next rollover while the app is running.
 
 ### 7. Single Instance
 

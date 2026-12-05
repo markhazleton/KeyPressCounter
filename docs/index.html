@@ -295,7 +295,7 @@
           <div class="timeline-content">
             <div class="tl-tag">System.Timers.Timer</div>
             <h3>Dual Log Timers</h3>
-            <p>An activity timer fires every <em>N</em> seconds to write a log entry. A daily summary timer fires once at midnight, writes totals, resets counters, and re-arms for the next midnight.</p>
+            <p>An activity timer closes each sample and writes a log entry when idle filtering allows. At local midnight, a second timer snapshots and resets the counters before writing the completed day's totals.</p>
           </div>
           <div class="timeline-icon">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>

@@ -5,8 +5,8 @@ namespace MWH.KeyPressCounter
 {
     public partial class StatsForm : Form
     {
-        private readonly Counter keyPressCounter;
-        private readonly Counter mouseClickCounter;
+        private readonly Func<ActivitySnapshot> getActivitySnapshot;
+        private readonly int intervalSeconds;
         private readonly SystemPerformanceMonitor performanceMonitor;
         private readonly System.Windows.Forms.Timer refreshTimer = new();
 
@@ -29,11 +29,22 @@ namespace MWH.KeyPressCounter
         private static readonly Color SubtleText       = Color.FromArgb(117, 117, 117);
 
         public StatsForm(Counter keyPressCounter, Counter mouseClickCounter, SystemPerformanceMonitor performanceMonitor)
+            : this(() => new ActivitySnapshot(keyPressCounter.GetSnapshot(), mouseClickCounter.GetSnapshot()),
+                performanceMonitor, AppConfig.DefaultLogIntervalSeconds)
+        {
+        }
+
+        internal StatsForm(ActivityStatistics activity, SystemPerformanceMonitor performanceMonitor, int intervalSeconds)
+            : this(activity.GetSnapshot, performanceMonitor, intervalSeconds)
+        {
+        }
+
+        private StatsForm(Func<ActivitySnapshot> getActivitySnapshot, SystemPerformanceMonitor performanceMonitor, int intervalSeconds)
         {
             InitializeComponent();
 
-            this.keyPressCounter = keyPressCounter;
-            this.mouseClickCounter = mouseClickCounter;
+            this.getActivitySnapshot = getActivitySnapshot;
+            this.intervalSeconds = intervalSeconds;
             this.performanceMonitor = performanceMonitor;
 
             // Fix: set form icon to match the system tray icon
@@ -74,11 +85,12 @@ namespace MWH.KeyPressCounter
 
         private void UpdateInputStats()
         {
-            keystrokeCountLabel.Text      = $"{keyPressCounter.TotalCount:N0}";
-            keystrokesPerMinuteLabel.Text = $"{keyPressCounter.MaxPerInterval:N0}";
-            mouseClickCountLabel.Text     = $"{mouseClickCounter.TotalCount:N0}";
-            mouseClicksPerMinuteLabel.Text= $"{mouseClickCounter.MaxPerInterval:N0}";
-            longestIdleLabel.Text         = $"{mouseClickCounter.LongestIntervalWithoutIncrement} min";
+            ActivitySnapshot snapshot = getActivitySnapshot();
+            keystrokeCountLabel.Text      = $"{snapshot.Keystrokes.TotalCount:N0}";
+            keystrokesPerMinuteLabel.Text = $"{snapshot.Keystrokes.PeakPerMinute(intervalSeconds):0.##}";
+            mouseClickCountLabel.Text     = $"{snapshot.Clicks.TotalCount:N0}";
+            mouseClicksPerMinuteLabel.Text= $"{snapshot.Clicks.PeakPerMinute(intervalSeconds):0.##}";
+            longestIdleLabel.Text         = $"{snapshot.Clicks.LongestInactiveMinutes(intervalSeconds):0.##} min";
         }
 
         private void UpdateSystemStats()
