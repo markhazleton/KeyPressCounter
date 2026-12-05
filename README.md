@@ -59,7 +59,7 @@ Launch built-in Windows utilities directly from the tray menu:
 ## Prerequisites
 
 - Windows 10 or later (x64)
-- [.NET 10.0 Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
+- [.NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/download/dotnet/10.0)
 - Administrative permissions may be required for some performance counter categories
 
 ---
@@ -127,19 +127,44 @@ Out-of-range timing settings use the defaults above. Other valid settings in the
 
 ## Building from Source
 
-```bash
+On Windows, install Git and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+version specified in [global.json](global.json). The SDK includes the desktop runtime.
+
+```powershell
 git clone https://github.com/MarkHazleton/KeyPressCounter.git
 cd KeyPressCounter
-dotnet build MWH.KeyPressCounter.csproj --configuration Release
-dotnet run --project MWH.KeyPressCounter.csproj
+dotnet --version
+dotnet restore KeyLogger.sln --locked-mode
+dotnet test KeyLogger.sln --configuration Release --no-restore
+dotnet run --project MWH.KeyPressCounter.csproj --configuration Release --no-build
+```
+
+To produce the Windows x64 package locally, use the same restore and publish
+commands as GitHub Actions.
+
+```powershell
+dotnet restore MWH.KeyPressCounter.csproj --runtime win-x64 --locked-mode
+dotnet publish MWH.KeyPressCounter.csproj --configuration Release --runtime win-x64 --self-contained false --no-restore -o artifacts/win-x64
 ```
 
 ### Dependencies
 
-| Package | Version | Purpose |
-|---|---|---|
-| [SharpHook](https://github.com/TolikPylypchuk/SharpHook) | 8.0.3 | Global keyboard and mouse event hooking |
-| [System.Management](https://www.nuget.org/packages/System.Management) | 10.0.5 | WMI access for hardware information |
+| Package | Purpose |
+|---|---|
+| [SharpHook](https://github.com/TolikPylypchuk/SharpHook) | Global keyboard and mouse events |
+| [System.Management](https://www.nuget.org/packages/System.Management) | WMI hardware queries |
+| [MinVer](https://www.nuget.org/packages/MinVer) | Git tag based versioning at build time |
+| [MSTest](https://www.nuget.org/packages/MSTest) | Windows smoke and regression tests |
+
+The project files declare direct versions. The two `packages.lock.json` files
+record the resolved dependencies. After an intentional package change, run
+`dotnet restore KeyLogger.sln --force-evaluate` and commit the updated locks.
+
+### Website Preview
+
+GitHub Pages publishes `docs/` directly. To preview it locally with Python 3,
+run `python -m http.server 5000 --bind 127.0.0.1 --directory docs` and open
+[localhost:5000](http://127.0.0.1:5000/).
 
 Windows Performance Counters (`System.Diagnostics.PerformanceCounter`) and User32 P/Invoke (`GetLastInputInfo`) are part of the .NET Windows platform and require no additional packages.
 
@@ -230,7 +255,7 @@ At startup, `Process.GetProcessesByName(currentProcess.ProcessName)` is called. 
 
 - **No keystroke content recorded** — only counts are stored
 - **Local storage only** — no data leaves the machine
-- **No network access** — the application makes no outbound connections
+- **Local monitoring** — the application does not send activity data. About links open in your browser.
 - **Transparent operation** — all monitoring is visible via the tray icon and context menu
 
 When using this tool in an organizational context, obtain explicit consent from monitored users and ensure compliance with applicable privacy laws.
@@ -249,7 +274,7 @@ When using this tool in an organizational context, obtain explicit consent from 
 ## Troubleshooting
 
 **Application won't start**
-- Confirm .NET 10.0 Runtime is installed (`dotnet --version`)
+- Run `dotnet --list-runtimes` and look for `Microsoft.WindowsDesktop.App 10.0.x`.
 - Check the system tray for an existing instance before launching again
 
 **Performance counters unavailable**

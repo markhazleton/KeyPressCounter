@@ -53,7 +53,7 @@ document.querySelectorAll('.itab').forEach(tab => {
    ========================================== */
 document.querySelectorAll('.copy-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    const code = btn.dataset.code || '';
+    const code = btn.closest('.code-block').querySelector('pre code').textContent;
     navigator.clipboard.writeText(code).then(() => {
       btn.textContent = 'Copied!';
       btn.classList.add('copied');

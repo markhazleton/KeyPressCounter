@@ -406,9 +406,9 @@
           <div class="install-step">
             <div class="is-num">2</div>
             <div class="is-body">
-              <strong>Install .NET 10.0 Runtime</strong>
-              <p>Required if not already installed. Verify with <code>dotnet --version</code> in a terminal.</p>
-              <a href="https://dotnet.microsoft.com/download/dotnet/10.0" class="code-link" target="_blank" rel="noopener">→ Download .NET 10.0 Runtime</a>
+              <strong>Install the .NET 10 Desktop Runtime</strong>
+              <p>Check for <code>Microsoft.WindowsDesktop.App 10.0.x</code> in <code>dotnet --list-runtimes</code>.</p>
+              <a href="https://dotnet.microsoft.com/download/dotnet/10.0" class="code-link" target="_blank" rel="noopener">→ Download the .NET 10 Desktop Runtime for Windows x64</a>
             </div>
           </div>
           <div class="install-step">
@@ -429,36 +429,32 @@
       </div>
 
       <div class="install-panel hidden" id="panel-source">
+        <p>Install Git and the .NET 10 SDK listed in the <a class="code-link" href="https://github.com/MarkHazleton/KeyPressCounter/blob/main/global.json">repository SDK configuration</a>.</p>
         <div class="code-block">
           <div class="code-header">
-            <span>bash</span>
-            <button class="copy-btn" data-code="git clone https://github.com/MarkHazleton/KeyPressCounter.git&#10;cd KeyPressCounter&#10;dotnet build MWH.KeyPressCounter.csproj --configuration Release&#10;dotnet run --project MWH.KeyPressCounter.csproj">Copy</button>
+            <span>PowerShell</span>
+            <button class="copy-btn" type="button">Copy</button>
           </div>
           <pre><code><span class="c"># Clone the repository</span>
 git clone https://github.com/MarkHazleton/KeyPressCounter.git
 cd KeyPressCounter
 
-<span class="c"># Build (Release configuration)</span>
-dotnet build MWH.KeyPressCounter.csproj --configuration Release
-
-<span class="c"># Run (requires Windows)</span>
-dotnet run --project MWH.KeyPressCounter.csproj</code></pre>
+<span class="c"># Restore dependencies and run on Windows</span>
+dotnet restore KeyLogger.sln --locked-mode
+dotnet run --project MWH.KeyPressCounter.csproj --configuration Release --no-restore</code></pre>
         </div>
         <div class="deps-table">
           <div class="deps-header">NuGet Dependencies</div>
           <div class="dep-row">
             <span class="dep-name">SharpHook</span>
-            <span class="dep-ver">8.0.3</span>
             <span class="dep-desc">Global keyboard &amp; mouse event hooking</span>
           </div>
           <div class="dep-row">
             <span class="dep-name">System.Management</span>
-            <span class="dep-ver">10.0.5</span>
             <span class="dep-desc">WMI access for hardware information</span>
           </div>
           <div class="dep-row">
             <span class="dep-name">MinVer</span>
-            <span class="dep-ver">7.0.0</span>
             <span class="dep-desc">Semantic versioning from git tags</span>
           </div>
         </div>
@@ -473,9 +469,9 @@ dotnet run --project MWH.KeyPressCounter.csproj</code></pre>
       <h2 class="section-title reveal">Platform-native.<br/>No bloat.</h2>
       <div class="stack-pills reveal">
         <span class="stack-pill" style="--c:#512BD4">.NET 10.0</span>
-        <span class="stack-pill" style="--c:#239120">C# 13</span>
+        <span class="stack-pill" style="--c:#239120">C#</span>
         <span class="stack-pill" style="--c:#6366f1">Windows Forms</span>
-        <span class="stack-pill" style="--c:#06b6d4">SharpHook 8.0.3</span>
+        <span class="stack-pill" style="--c:#06b6d4">SharpHook</span>
         <span class="stack-pill" style="--c:#f59e0b">System.Management</span>
         <span class="stack-pill" style="--c:#10b981">WMI</span>
         <span class="stack-pill" style="--c:#ec4899">User32 P/Invoke</span>

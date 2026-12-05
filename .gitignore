@@ -393,6 +393,7 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+/KeyPressCounter-*-win-*.zip
 
 # JetBrains Rider
 *.sln.iml

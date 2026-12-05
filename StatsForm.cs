@@ -607,7 +607,8 @@ namespace MWH.KeyPressCounter
             };
             aboutScroll.Controls.Add(infoCard);
 
-            this.aboutVersionLabel.Text      = "v1.0.0  —  Windows System Tray Utility";
+            string productVersion = Application.ProductVersion.Split('+', 2)[0];
+            this.aboutVersionLabel.Text      = $"v{productVersion}  —  Windows System Tray Utility";
             this.aboutVersionLabel.Font      = new Font("Segoe UI", 10f);
             this.aboutVersionLabel.ForeColor = SubtleText;
             this.aboutVersionLabel.AutoSize  = true;
@@ -700,8 +701,8 @@ namespace MWH.KeyPressCounter
 
             this.aboutTechLabel.Text =
                 "  \u2022  .NET 10.0 / Windows Forms\r\n" +
-                "  \u2022  SharpHook v8.0.3  — global keyboard & mouse hook (MIT)\r\n" +
-                "  \u2022  System.Management v10.0.5  — WMI hardware information\r\n" +
+                "  \u2022  SharpHook — global keyboard & mouse hook (MIT)\r\n" +
+                "  \u2022  System.Management — WMI hardware information\r\n" +
                 "  \u2022  Windows Performance Counters  — CPU, memory, disk, network metrics";
             this.aboutTechLabel.Font      = new Font("Segoe UI", 9.5f);
             this.aboutTechLabel.ForeColor = Color.FromArgb(55, 55, 55);

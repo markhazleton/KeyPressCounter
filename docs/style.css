@@ -889,7 +889,7 @@ code {
 
 .dep-row {
   display: grid;
-  grid-template-columns: 180px 80px 1fr;
+  grid-template-columns: 180px 1fr;
   gap: 1rem;
   align-items: center;
   padding: 0.8rem 1.25rem;
@@ -899,7 +899,6 @@ code {
 
 .dep-row:last-child { border-bottom: none; }
 .dep-name { font-family: 'JetBrains Mono', monospace; color: var(--accent-2); font-size: 0.82rem; }
-.dep-ver { color: var(--text-muted); font-size: 0.8rem; font-family: 'JetBrains Mono', monospace; }
 .dep-desc { color: var(--text-dim); font-size: 0.83rem; }
 
 /* ==========================================
