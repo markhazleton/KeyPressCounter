@@ -1,4 +1,4 @@
-modules = ["dotnet-7.0"]
+modules = ["python-3.12"]
 [agent]
 expertMode = true
 stack = "BEST_EFFORT_FALLBACK"
@@ -24,7 +24,7 @@ author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "cd server && dotnet run"
+args = "python3 -m http.server 5000 --bind 0.0.0.0 --directory docs"
 waitForPort = 5000
 
 [workflows.workflow.metadata]

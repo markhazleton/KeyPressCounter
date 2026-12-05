@@ -53,8 +53,8 @@ justifies their maintenance cost. Keep documentation aligned with shipped behavi
   System.Management, and Windows performance counters.
 - Configuration and activity output: local JSON settings and local text logs.
 - Tests: MSTest in `tests/KeyPressCounter.SmokeTests/`.
-- Companion content: static HTML, CSS, and JavaScript under `docs/` and `web/`;
-  an ASP.NET Core server under `server/` currently targets .NET 7.
+- Companion content: static HTML, CSS, and JavaScript under `docs/`, published
+  by GitHub Pages. The local preview serves the same files.
 - Delivery: GitHub Actions and MinVer; DevSpark provides development workflows
   with both PowerShell and Bash scripts.
 
