@@ -15,7 +15,6 @@ public class SystemPerformanceMonitor : IDisposable
     // Performance counters for real-time monitoring
     private readonly PerformanceCounter cpuCounter;
     private readonly PerformanceCounter ramCounter;
-    private readonly PerformanceCounter uptimeCounter;
     private readonly PerformanceCounter diskReadCounter;
     private readonly PerformanceCounter diskWriteCounter;
     private readonly PerformanceCounter networkSendCounter;
@@ -37,7 +36,6 @@ public class SystemPerformanceMonitor : IDisposable
             // Initialize performance counters
             cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
             ramCounter = new PerformanceCounter("Memory", "Available MBytes");
-            uptimeCounter = new PerformanceCounter("System", "System Up Time");
             diskReadCounter = new PerformanceCounter("PhysicalDisk", "Disk Read Bytes/sec", "_Total");
             diskWriteCounter = new PerformanceCounter("PhysicalDisk", "Disk Write Bytes/sec", "_Total");
             
@@ -211,13 +209,15 @@ public class SystemPerformanceMonitor : IDisposable
     /// <summary>
     /// Gets the current system uptime.
     /// </summary>
-    public string SystemUptime 
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Public instance API; kept for compatibility.")]
+    public string SystemUptime
     {
         get 
         {
             try 
             {
-                TimeSpan uptime = TimeSpan.FromSeconds(uptimeCounter.NextValue());
+                TimeSpan uptime = TimeSpan.FromMilliseconds(Environment.TickCount64);
                 return $"{uptime.Days}d {uptime.Hours}h {uptime.Minutes}m {uptime.Seconds}s";
             }
             catch (Exception ex)
@@ -369,6 +369,10 @@ public class SystemPerformanceMonitor : IDisposable
                 if (!string.IsNullOrEmpty(productName))
                     osName = productName;
             }
+
+            // Windows 11 still reports "Windows 10" as its product name; build 22000 is the first Windows 11 build.
+            if (osInfo.Version.Build >= 22000 && osName.StartsWith("Windows 10", StringComparison.OrdinalIgnoreCase))
+                osName = "Windows 11" + osName["Windows 10".Length..];
             
             return $"{osName} ({osInfo.Version})";
         }
@@ -407,7 +411,7 @@ public class SystemPerformanceMonitor : IDisposable
     /// <summary>
     /// Gets information about the GPU.
     /// </summary>
-    private static string GetGpuInfo()
+    internal static string GetGpuInfo()
     {
         try
         {
@@ -428,50 +432,69 @@ public class SystemPerformanceMonitor : IDisposable
     }
     
     /// <summary>
-    /// Gets the primary network interface name.
+    /// Gets the "Network Interface" counter instance for the busiest active adapter.
     /// </summary>
+    /// <remarks>
+    /// Only adapters that have a counter instance are considered. Virtual adapters,
+    /// such as Hyper-V switches, are often up but have no instance, and choosing one
+    /// makes every network reading fail.
+    /// </remarks>
     private static string GetPrimaryNetworkInterface()
     {
+        string[] instances = new PerformanceCounterCategory("Network Interface").GetInstanceNames();
+        if (instances.Length == 0) return "_Total";
+
         try
         {
-            NetworkInterface[] adapters = NetworkInterface.GetAllNetworkInterfaces();
-            foreach (NetworkInterface adapter in adapters)
+            IEnumerable<NetworkInterface> candidates = NetworkInterface.GetAllNetworkInterfaces()
+                .Where(a => a.OperationalStatus == OperationalStatus.Up &&
+                            a.NetworkInterfaceType is not (NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel))
+                .OrderByDescending(TotalBytes);
+            foreach (NetworkInterface adapter in candidates)
             {
-                if (adapter.OperationalStatus == OperationalStatus.Up &&
-                    adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback &&
-                    adapter.GetIPv4Statistics().BytesSent > 0)
-                {
-                    return adapter.Description;
-                }
-            }
-            
-            // Fallback to first non-loopback adapter
-            foreach (NetworkInterface adapter in adapters)
-            {
-                if (adapter.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-                {
-                    return adapter.Description;
-                }
+                string? match = FindCounterInstance(adapter.Description, instances);
+                if (match is not null) return match;
             }
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"Error getting primary network interface: {ex.Message}");
         }
-        
-        // Get first available instance name
-        var instanceNames = new PerformanceCounterCategory("Network Interface").GetInstanceNames();
-        return instanceNames.Length > 0 ? instanceNames[0] : "_Total";
+
+        return instances[0];
     }
-    
+
     /// <summary>
+    /// Finds the counter instance for an adapter description. Windows replaces some
+    /// characters in instance names: ( ) # / \ become [ ] _ _ _.
+    /// </summary>
+    internal static string? FindCounterInstance(string adapterDescription, IEnumerable<string> instances)
+    {
+        string name = adapterDescription
+            .Replace('(', '[').Replace(')', ']')
+            .Replace('#', '_').Replace('/', '_').Replace('\\', '_');
+        return instances.FirstOrDefault(i => string.Equals(i, name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static long TotalBytes(NetworkInterface adapter)
+    {
+        try
+        {
+            IPv4InterfaceStatistics stats = adapter.GetIPv4Statistics();
+            return stats.BytesReceived + stats.BytesSent;
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
+    }
+        /// <summary>
     /// Disposes the performance counters.
     /// </summary>
     public void Dispose()
     {
         cpuCounter?.Dispose();
         ramCounter?.Dispose();
-        uptimeCounter?.Dispose();
         diskReadCounter?.Dispose();
         diskWriteCounter?.Dispose();
         networkSendCounter?.Dispose();

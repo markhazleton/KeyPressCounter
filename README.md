@@ -19,21 +19,27 @@ A lightweight Windows system tray utility that monitors keyboard and mouse input
 
 ### System Performance Monitoring
 - **Real-Time Metrics** — CPU usage, memory utilization, disk read/write speeds, network upload/download rates
-- **Historical Graphs** — 60-second rolling line graphs for CPU and memory (dark-themed, anti-aliased)
+- **Historical Graphs** — two-minute rolling charts for CPU, memory, disk and network
 - **System Uptime** — current uptime displayed in the performance dashboard
 - **Hardware Information** — processor details, total RAM, GPU, disk configuration via WMI
-- **Process Monitor** — top 10 processes ranked by CPU and memory consumption
+- **Process Monitor** — every running process with memory and CPU time; sortable, filterable, refreshed every 5 seconds while open
 
-### Statistics Dashboard
-Three-tab interface, opened by double-clicking the tray icon or via the context menu:
+### Dashboard
+A branded Make Bold Spark window, opened by double-clicking the tray icon or from the tray menu. The header shows a live status (counting, or paused while idle) and today's totals. A sidebar switches between seven pages (Ctrl+1 to Ctrl+7; Esc closes the window and counting continues in the tray):
 
-1. **Input Statistics** — large-format keystroke and mouse click totals with peak rate and idle tracking
-2. **System Performance** — real-time CPU/memory gauges, disk/network metrics, and the 60-second historical graph
-3. **About** — application info, author credits, technology stack, and privacy statement
+1. **Overview** — keystroke and click totals, last-minute counts, peak rates, longest click break, time since last input, app running time, time to the daily summary, and a live keys/clicks-per-second chart
+2. **Performance** — CPU, memory, disk and network tiles with two-minute charts, plus shortcuts to Task Manager, Resource Monitor and Performance Monitor, and a copyable summary
+3. **Processes** — running processes with memory and CPU time
+4. **System** — Windows version, processor, memory, graphics, architecture, .NET runtime, and drive space bars; copyable
+5. **Logs** — log file sizes and update times, the latest activity entries and daily summaries, and buttons to open each file or the folder
+6. **Settings** — start with Windows, idle detection and its threshold, the log folder and interval, and counter reset; changes save immediately and stay in sync with the tray menu
+7. **About** — product and brand information, privacy statement, links, and license
+
+The window follows Windows high contrast mode and scales with display DPI.
 
 ### System Tray Integration
-- Runs unobtrusively with a rich right-click context menu
-- Double-click tray icon to open the statistics dashboard
+- Runs unobtrusively with a branded right-click menu
+- Double-click tray icon to open the dashboard; menu items open the matching dashboard page
 - Balloon tip notifications for key events
 - Single-instance enforcement — prevents duplicate processes
 
@@ -79,18 +85,22 @@ To start automatically with Windows, enable **Settings → Start with Windows** 
 
 | Action | Result |
 |---|---|
-| Double-click tray icon | Opens the statistics dashboard |
-| Right-click tray icon | Opens the context menu |
-| **Statistics → Input Statistics** | Dashboard — Input Statistics tab |
-| **Statistics → System Performance** | Shows current metrics in a message box |
-| **Statistics → System Information** | Shows hardware details |
-| **Statistics → Running Processes** | Top 10 processes by CPU and memory |
+| Double-click tray icon | Opens the dashboard |
+| Right-click tray icon | Opens the tray menu |
+| **Open dashboard** | Dashboard — Overview page |
+| **Statistics → Activity overview** | Dashboard — Overview page |
+| **Statistics → System performance** | Dashboard — Performance page |
+| **Statistics → Running processes** | Dashboard — Processes page |
+| **Statistics → System information** | Dashboard — System page |
+| **Logs → View logs in dashboard** | Dashboard — Logs page |
 | **Logs → Open Activity Log** | Opens `ActivityLog.txt` in default text editor |
 | **Logs → Open Daily Summary Log** | Opens `DailySummaryLog.txt` |
 | **Logs → Open Log Folder** | Opens the log directory in Explorer |
 | **Settings → Start with Windows** | Toggles Windows startup registration |
 | **Settings → Detect Idle Periods** | Toggles idle-period filtering |
+| **Settings → All settings…** | Dashboard — Settings page |
 | **Reset Counters** | Zeroes all counters after confirmation |
+| **About KeyPressCounter** | Dashboard — About page |
 | **Exit** | Closes the application |
 
 ---
@@ -180,7 +190,12 @@ Windows Performance Counters (`System.Diagnostics.PerformanceCounter`) and User3
 | `CustomApplicationContext.cs` | `ApplicationContext` subclass — owns the tray icon, context menu, timers, and global hooks |
 | `Counter.cs` | Thread-safe counter with lock-protected increment, per-interval peak tracking, and idle-interval measurement |
 | `AppConfig.cs` | JSON configuration (load/save to `%APPDATA%`) and Windows startup registry management |
-| `StatsForm.cs` | Three-tab WinForms statistics dashboard; 1-second UI refresh timer; GDI+ graph rendering |
+| `StatsForm.cs` | Dashboard window shell: brand header, sidebar navigation, 1-second refresh, keyboard shortcuts |
+| `StatsForm.Pages.cs` | The seven dashboard pages and their layout helpers |
+| `Ui/BrandTheme.cs` | Make Bold Spark colors, names and links; maps to system colors in high contrast |
+| `Ui/BrandControls.cs` | Custom-painted brand controls: spark mark, header, navigation, cards, metric tiles, live charts, usage bars, menu colors |
+| `ProcessSampler.cs` | One-off process sample (name, PID, memory, CPU time), run off the UI thread |
+| `LogTail.cs` | Reads the last lines of a log while the app keeps appending to it |
 | `SystemPerformanceMonitor.cs` | Wraps seven Windows Performance Counters; caches static hardware info at startup; `IDisposable` |
 | `UserIdleDetector.cs` | Static P/Invoke wrapper around `GetLastInputInfo` (User32.dll) |
 
@@ -201,7 +216,7 @@ Every `LogIntervalSeconds` (default: 60), the activity timer calls `Counter.Upda
 
 The dashboard and logs convert counts per sample to counts per minute. They
 convert the longest run of empty mouse samples to minutes using the same interval.
-The tray reset starts fresh totals, peak samples, and idle streaks.
+A reset from the tray menu or the dashboard starts fresh totals, peak samples, and idle streaks.
 
 ### 3. Idle Detection
 
@@ -209,19 +224,19 @@ The tray reset starts fresh totals, peak samples, and idle streaks.
 
 ### 4. Performance Monitoring
 
-`SystemPerformanceMonitor` initialises seven `PerformanceCounter` objects at startup and reads them on demand (every 1 second when the StatsForm refresh timer fires):
+`SystemPerformanceMonitor` initialises six `PerformanceCounter` objects at startup and reads them on demand (every 1 second while the dashboard is open):
 
 | Counter category | Counter name | Instance | Exposed as |
 |---|---|---|---|
 | `Processor` | `% Processor Time` | `_Total` | `CpuUsagePercent` |
 | `Memory` | `Available MBytes` | _(none)_ | `AvailableMemoryMB` |
-| `System` | `System Up Time` | _(none)_ | `SystemUptime` |
+| _(none; `Environment.TickCount64`)_ | | | `SystemUptime` |
 | `PhysicalDisk` | `Disk Read Bytes/sec` | `_Total` | `DiskReadKBPerSec` ÷ 1 024 |
 | `PhysicalDisk` | `Disk Write Bytes/sec` | `_Total` | `DiskWriteKBPerSec` ÷ 1 024 |
 | `Network Interface` | `Bytes Sent/sec` | primary adapter | `NetworkUploadKBPerSec` ÷ 1 024 |
 | `Network Interface` | `Bytes Received/sec` | primary adapter | `NetworkDownloadKBPerSec` ÷ 1 024 |
 
-The primary network adapter is resolved at startup via `System.Net.NetworkInformation.NetworkInterface`: the first non-loopback, operationally-up adapter that has sent at least one byte is selected. If that fails, it falls back to the first instance returned by the `Network Interface` performance counter category.
+The primary network adapter is resolved at startup via `System.Net.NetworkInformation.NetworkInterface`: of the operationally-up, non-loopback adapters, the busiest one that has a matching `Network Interface` counter instance is selected. Virtual adapters such as Hyper-V switches usually have no instance and are skipped. If none match, it falls back to the first instance in the category.
 
 ### 5. Hardware Information
 
@@ -229,12 +244,12 @@ Static hardware details are read once at construction and cached in fields:
 
 | Data | Source |
 |---|---|
-| OS name | Registry — `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProductName` + `Environment.OSVersion` |
+| OS name | Registry — `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProductName` + `Environment.OSVersion`; reported as Windows 11 on build 22000 and later |
 | CPU name | Registry — `HKLM\HARDWARE\DESCRIPTION\System\CentralProcessor\0\ProcessorNameString` |
 | Processor count | `Environment.ProcessorCount` |
 | Total RAM | WMI — `Win32_ComputerSystem.TotalPhysicalMemory` |
-| GPU name | WMI — `Win32_VideoController.Name` _(queried on demand in GetSystemInfo)_ |
-| Disk space | `DriveInfo.GetDrives()` _(queried on demand in GetSystemInfo)_ |
+| GPU name | WMI — `Win32_VideoController.Name` _(queried on demand, off the UI thread)_ |
+| Disk space | `DriveInfo.GetDrives()` _(queried on demand, off the UI thread)_ |
 
 ### 6. Logging
 

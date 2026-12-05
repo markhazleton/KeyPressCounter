@@ -84,7 +84,7 @@ public class AppConfig
     /// <summary>
     /// Path to the configuration file in the user's AppData folder.
     /// </summary>
-    private static readonly string ConfigFilePath = Path.Combine(
+    internal static readonly string ConfigFilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
         APP_NAME,
         "config.json");

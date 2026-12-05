@@ -10,6 +10,7 @@ appliesTo:
   - UserIdleDetector.cs
   - CustomApplicationContext.cs
   - StatsForm.cs
+  - StatsForm.Pages.cs
   - tests/KeyPressCounter.SmokeTests/ActivityStatisticsTests.cs
 ---
 
@@ -27,7 +28,13 @@ seconds. The dashboard and daily log calculate the longest time without clicks
 from consecutive eligible empty mouse samples, using the same interval. Totals
 include counted inputs since the last reset, including the open sample.
 
-A tray reset clears both counters, including any open sample and idle streak.
+A reset from the tray menu or the dashboard clears both counters, including any
+open sample and idle streak.
+
+While the dashboard is open, it derives per-second and last-minute counts from
+changes in the running totals, sampled once a second. These views exist only in
+the window; they are not logged and do not change the counters. A drop in a total
+means the counters were reset, and the new total counts as that second's change.
 At local midnight, the daily timer snapshots and clears both counters under
 the same lock used by the hook callbacks. The summary is dated for the completed
 day, and its average uses the number of minutes in that local calendar day.

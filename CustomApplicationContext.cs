@@ -1,8 +1,7 @@
-﻿using SharpHook;
+using SharpHook;
 using System.Timers;
 using System.Diagnostics;
-using System.Text;
-using System.Globalization;
+using MWH.KeyPressCounter.Ui;
 
 namespace MWH.KeyPressCounter;
 
@@ -25,6 +24,7 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
     private readonly string logFilePath = null!;
     private System.Timers.Timer logTimer = null!;
     private NotifyIcon trayIcon = null!;
+    private Bitmap? menuMark;
     
     // System performance monitoring
     private readonly SystemPerformanceMonitor performanceMonitor = null!;
@@ -82,31 +82,44 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
     /// </summary>
     private ContextMenuStrip CreateContextMenu()
     {
-        ContextMenuStrip menu = new();
+        ContextMenuStrip menu = new()
+        {
+            Font = new Font(BrandTheme.FontFamily, 9.5f)
+        };
+        if (!BrandTheme.HighContrast)
+        {
+            menu.Renderer = new ToolStripProfessionalRenderer(new BrandMenuColors()) { RoundedEdges = false };
+        }
 
-        // View Statistics submenu - expanded with more options
+        // Brand header
+        menuMark = SparkMark.CreateBitmap(menu.LogicalToDeviceUnits(16));
+        menu.Items.Add(new ToolStripLabel($"{BrandTheme.ProductName}  ·  {BrandTheme.BrandName}", menuMark)
+        {
+            Font = new Font(BrandTheme.FontFamily, 9.5f, FontStyle.Bold),
+            ForeColor = BrandTheme.HighContrast ? SystemColors.MenuText : BrandTheme.Spark,
+            Padding = new Padding(0, 4, 0, 4)
+        });
+        menu.Items.Add(new ToolStripSeparator());
+
+        ToolStripMenuItem openItem = new("Open dashboard", null, (s, e) => ShowOrActivateStatsForm(DashboardPage.Overview))
+        {
+            Font = new Font(BrandTheme.FontFamily, 9.5f, FontStyle.Bold),
+            ShortcutKeyDisplayString = "Double-click"
+        };
+        menu.Items.Add(openItem);
+
+        // Each statistics view opens the matching dashboard page.
         ToolStripMenuItem statsMenu = new("Statistics");
-        
-        // Basic input stats
-        ToolStripMenuItem inputStatsItem = new("Input Statistics", null, (s, e) => ShowOrActivateStatsForm());
-        statsMenu.DropDownItems.Add(inputStatsItem);
-        
-        // Performance stats
-        ToolStripMenuItem perfStatsItem = new("System Performance", null, (s, e) => ShowPerformanceInfo());
-        statsMenu.DropDownItems.Add(perfStatsItem);
-        
-        // System info
-        ToolStripMenuItem sysInfoItem = new("System Information", null, (s, e) => ShowSystemInfo());
-        statsMenu.DropDownItems.Add(sysInfoItem);
-        
-        // Running processes (Top processes by CPU/Memory)
-        ToolStripMenuItem processesItem = new("Running Processes", null, (s, e) => ShowTopProcesses());
-        statsMenu.DropDownItems.Add(processesItem);
-        
+        statsMenu.DropDownItems.Add(new ToolStripMenuItem("Activity overview", null, (s, e) => ShowOrActivateStatsForm(DashboardPage.Overview)));
+        statsMenu.DropDownItems.Add(new ToolStripMenuItem("System performance", null, (s, e) => ShowOrActivateStatsForm(DashboardPage.Performance)));
+        statsMenu.DropDownItems.Add(new ToolStripMenuItem("Running processes", null, (s, e) => ShowOrActivateStatsForm(DashboardPage.Processes)));
+        statsMenu.DropDownItems.Add(new ToolStripMenuItem("System information", null, (s, e) => ShowOrActivateStatsForm(DashboardPage.System)));
         menu.Items.Add(statsMenu);
 
         // Open logs submenu
         ToolStripMenuItem logsMenu = new("Logs");
+        logsMenu.DropDownItems.Add(new ToolStripMenuItem("View logs in dashboard", null, (s, e) => ShowOrActivateStatsForm(DashboardPage.Logs)));
+        logsMenu.DropDownItems.Add(new ToolStripSeparator());
 
         // Activity log item
         ToolStripMenuItem activityLogItem = new("Open Activity Log", null, (s, e) => OpenFile(logFilePath, "Activity log file has not been created yet."));
@@ -151,7 +164,16 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
             config.Save();
         };
         settingsMenu.DropDownItems.Add(idleDetectionItem);
-        
+        settingsMenu.DropDownItems.Add(new ToolStripSeparator());
+        settingsMenu.DropDownItems.Add(new ToolStripMenuItem("All settings…", null, (s, e) => ShowOrActivateStatsForm(DashboardPage.Settings)));
+
+        // The dashboard can change these settings too, so refresh the checks each time.
+        menu.Opening += (s, e) =>
+        {
+            startupItem.Checked = config.StartWithWindows;
+            idleDetectionItem.Checked = config.DetectIdlePeriods;
+        };
+
         menu.Items.Add(settingsMenu);
 
         // System tools submenu - new!
@@ -188,6 +210,7 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
         menu.Items.Add(resetCountersItem);
 
         menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(new ToolStripMenuItem($"About {BrandTheme.ProductName}", null, (s, e) => ShowOrActivateStatsForm(DashboardPage.About)));
 
         // Exit menu item
         ToolStripMenuItem exitItem = new("Exit", null, Exit_Click);
@@ -217,107 +240,25 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
     }
 
     /// <summary>
-    /// Shows or activates the statistics form.
+    /// Shows the dashboard on the given page, creating it or bringing it to the front.
     /// </summary>
-    private void ShowOrActivateStatsForm()
+    private void ShowOrActivateStatsForm(DashboardPage page = DashboardPage.Overview)
     {
         if (statsForm == null || statsForm.IsDisposed)
         {
-            statsForm = new StatsForm(activity, performanceMonitor, config.LogIntervalSeconds);
+            statsForm = new StatsForm(activity, performanceMonitor, config);
             statsForm.FormClosed += (s, e) => statsForm = null;
+            statsForm.ShowPage(page);
             statsForm.Show();
         }
         else
         {
-            statsForm.Activate();
+            statsForm.ShowPage(page);
             if (statsForm.WindowState == FormWindowState.Minimized)
             {
                 statsForm.WindowState = FormWindowState.Normal;
             }
-        }
-    }
-
-    /// <summary>
-    /// Shows the system performance information.
-    /// </summary>
-    private void ShowPerformanceInfo()
-    {
-        string performanceInfo = performanceMonitor.GetPerformanceSummary();
-        MessageBox.Show(performanceInfo, "System Performance", MessageBoxButtons.OK, MessageBoxIcon.Information);
-    }
-
-    /// <summary>
-    /// Shows detailed system information.
-    /// </summary>
-    private void ShowSystemInfo()
-    {
-        string systemInfo = performanceMonitor.GetSystemInfo();
-        MessageBox.Show(systemInfo, "System Information", MessageBoxButtons.OK, MessageBoxIcon.Information);
-    }
-
-    /// <summary>
-    /// Shows the top processes by CPU and memory usage.
-    /// </summary>
-    private void ShowTopProcesses()
-    {
-        try
-        {
-            StringBuilder sb = new();
-            sb.AppendLine("--- Top Processes by CPU Usage ---");
-            
-            // Get all processes and order by CPU usage (approximated by total processor time)
-            Process[] processes = Process.GetProcesses();
-            var orderedByCpu = processes
-                .Where(p => !string.IsNullOrEmpty(p.ProcessName))
-                .OrderByDescending(p => {
-                    try { return p.TotalProcessorTime.TotalMilliseconds; }
-                    catch { return 0; }
-                })
-                .Take(10);
-                
-            foreach (var proc in orderedByCpu)
-            {
-                try
-                {
-                    // Format process info
-                    string cpuTime = proc.TotalProcessorTime.TotalSeconds.ToString("F1", CultureInfo.InvariantCulture);
-                    string memoryMB = (proc.WorkingSet64 / (1024.0 * 1024.0)).ToString("F1", CultureInfo.InvariantCulture);
-                    sb.AppendLine(FormattableString.Invariant($"{proc.ProcessName} (ID: {proc.Id}): CPU: {cpuTime}s, Memory: {memoryMB} MB"));
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"Error getting process info: {ex.Message}");
-                }
-            }
-            
-            sb.AppendLine("\n--- Top Processes by Memory Usage ---");
-            var orderedByMemory = processes
-                .Where(p => !string.IsNullOrEmpty(p.ProcessName))
-                .OrderByDescending(p => {
-                    try { return p.WorkingSet64; }
-                    catch { return 0; }
-                })
-                .Take(10);
-                
-            foreach (var proc in orderedByMemory)
-            {
-                try
-                {
-                    string memoryMB = (proc.WorkingSet64 / (1024.0 * 1024.0)).ToString("F1", CultureInfo.InvariantCulture);
-                    sb.AppendLine(FormattableString.Invariant($"{proc.ProcessName} (ID: {proc.Id}): Memory: {memoryMB} MB"));
-                }
-                catch (Exception ex)
-                {
-                    Debug.WriteLine($"Error getting process info: {ex.Message}");
-                }
-            }
-            
-            MessageBox.Show(sb.ToString(), "Top Processes", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"Error showing top processes: {ex.Message}");
-            trayIcon.ShowBalloonTip(SHORT_NOTIFICATION_DURATION, "Error", $"Could not get process information: {ex.Message}", ToolTipIcon.Error);
+            statsForm.Activate();
         }
     }
 
@@ -405,7 +346,7 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
                 Icon = new Icon(Path.Combine(AppContext.BaseDirectory, "favicon.ico")),
                 ContextMenuStrip = CreateContextMenu(),
                 Visible = true,
-                Text = "KeyPressCounter - Double Click for Stats"
+                Text = $"{BrandTheme.ProductName} · {BrandTheme.BrandName}\nDouble-click to open the dashboard"
             };
             
             trayIcon.DoubleClick += TrayIcon_DoubleClick;
@@ -587,7 +528,9 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
             dailyLogTimer?.Dispose();
             globalHook?.Dispose();
             statsForm?.Dispose();
+            trayIcon?.ContextMenuStrip?.Dispose();
             trayIcon?.Dispose();
+            menuMark?.Dispose();
             performanceMonitor?.Dispose();
         }
         
