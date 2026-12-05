@@ -97,7 +97,9 @@ To start automatically with Windows, enable **Settings → Start with Windows** 
 
 ## Log Files
 
-Both files are created in `Documents\` by default (configurable):
+Both files are created in `%LOCALAPPDATA%\MWH.KeyPressCounter\Logs\` by default (configurable). This folder is never synced by OneDrive, so logs stay on this device.
+
+Earlier versions wrote logs to `Documents\`. On first launch after upgrading, a configuration that still points at `Documents\` is switched to the new folder and existing log files are moved there. A file that cannot be moved (for example, a OneDrive placeholder while OneDrive is not running) stays in `Documents\`.
 
 | File | Content | When written |
 |---|---|---|
@@ -112,7 +114,7 @@ Stored at `%APPDATA%\MWH.KeyPressCounter\config.json`. Created with defaults on 
 
 | Setting | Default | Description |
 |---|---|---|
-| `LogDirectory` | `Documents\` | Where log files are written |
+| `LogDirectory` | `%LOCALAPPDATA%\MWH.KeyPressCounter\Logs\` | Where log files are written |
 | `ActivityLogFileName` | `ActivityLog.txt` | Activity log file name |
 | `DailySummaryLogFileName` | `DailySummaryLog.txt` | Daily summary file name |
 | `LogIntervalSeconds` | `60` | Seconds per activity sample (1 through 2,147,483) |
@@ -285,7 +287,10 @@ When using this tool in an organizational context, obtain explicit consent from 
 - Verify the application has write access to `HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run`
 
 **Log files not created**
-- Check write permissions on the `Documents` folder (or configured `LogDirectory`)
+- Check write permissions on `%LOCALAPPDATA%\MWH.KeyPressCounter\Logs\` (or the configured `LogDirectory`)
+
+**"The cloud file provider is not running" error**
+- The configured `LogDirectory` is in a OneDrive-synced folder and OneDrive is not running. Start OneDrive, or set `LogDirectory` to a folder OneDrive does not sync, such as the default.
 
 ---
 

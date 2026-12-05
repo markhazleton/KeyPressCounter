@@ -51,6 +51,15 @@ public class CustomApplicationContext : ApplicationContext, IDisposable
             dailySummaryLog = new DailySummaryLog(activity, config.LogIntervalSeconds);
             dailyLogFilePath = config.GetDailySummaryLogPath();
             logFilePath = config.GetActivityLogPath();
+            try
+            {
+                config.EnsureLogDirectoryExists();
+            }
+            catch (Exception ex)
+            {
+                // Logging reports its own errors later; the tray app can still run.
+                Debug.WriteLine($"Failed to create log directory: {ex}");
+            }
 
             // Apply startup settings to match configuration
             config.ApplyStartupSetting();

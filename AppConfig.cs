@@ -18,11 +18,21 @@ public class AppConfig
     private int logIntervalSeconds = DefaultLogIntervalSeconds;
     private int idleThresholdSeconds = DefaultIdleThresholdSeconds;
 
+    /// <summary>
+    /// Default log directory under %LOCALAPPDATA%. Local AppData is never synced by
+    /// OneDrive, so logs stay on this device and writes do not depend on a cloud
+    /// file provider being available.
+    /// </summary>
+    internal static readonly string DefaultLogDirectory = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        APP_NAME,
+        "Logs");
+
     // Default configuration values
     /// <summary>
     /// Gets or sets the directory where log files are stored.
     /// </summary>
-    public string LogDirectory { get; set; } = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+    public string LogDirectory { get; set; } = DefaultLogDirectory;
 
     /// <summary>
     /// Gets or sets the filename for the activity log file.
@@ -103,6 +113,75 @@ public class AppConfig
     }
 
     /// <summary>
+    /// Creates the log directory if it does not exist.
+    /// </summary>
+    public void EnsureLogDirectoryExists()
+    {
+        Directory.CreateDirectory(LogDirectory);
+    }
+
+    /// <summary>
+    /// Moves the log directory from the legacy default to the new default when the
+    /// configuration still points at the legacy location. Existing log files are moved
+    /// on a best-effort basis; a file that cannot be moved stays where it is.
+    /// </summary>
+    /// <returns>True if <see cref="LogDirectory"/> was changed.</returns>
+    internal bool MigrateLegacyLogDirectory(string legacyDirectory, string newDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(legacyDirectory) || !IsSameDirectory(LogDirectory, legacyDirectory))
+        {
+            return false;
+        }
+
+        LogDirectory = newDirectory;
+
+        try
+        {
+            Directory.CreateDirectory(newDirectory);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"Failed to create log directory: {ex.Message}");
+            return true;
+        }
+
+        foreach (string fileName in new[] { ActivityLogFileName, DailySummaryLogFileName })
+        {
+            string source = Path.Combine(legacyDirectory, fileName);
+            string destination = Path.Combine(newDirectory, fileName);
+            try
+            {
+                if (File.Exists(source) && !File.Exists(destination))
+                {
+                    File.Move(source, destination);
+                }
+            }
+            catch (Exception ex)
+            {
+                // For example, a OneDrive placeholder while OneDrive is not running.
+                System.Diagnostics.Debug.WriteLine($"Could not move {source} to {destination}: {ex.Message}");
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsSameDirectory(string first, string second)
+    {
+        try
+        {
+            return string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(first)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(second)),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Loads the application configuration from the configuration file.
     /// If the file doesn't exist or is invalid, creates and returns default configuration.
     /// </summary>
@@ -122,6 +201,14 @@ public class AppConfig
             {
                 System.Diagnostics.Debug.WriteLine("Failed to deserialize configuration, using defaults");
                 return CreateDefaultConfig();
+            }
+
+            // Earlier versions defaulted to Documents, which OneDrive often syncs.
+            if (config.MigrateLegacyLogDirectory(
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    DefaultLogDirectory))
+            {
+                config.Save();
             }
 
             // Ensure Windows startup setting is in sync with registry
