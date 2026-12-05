@@ -2,43 +2,33 @@ name: Package Health
 
 on:
   pull_request:
+  push:
+    branches:
+      - main
   schedule:
     - cron: "0 7 * * 1"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   package-health:
     runs-on: windows-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v4
         with:
-          dotnet-version: "10.0.x"
+          persist-credentials: false
 
-      - name: Restore
-        run: dotnet restore KeyLogger.sln
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: Restore and audit direct and transitive packages
+        run: dotnet restore KeyLogger.sln --locked-mode --force -p:EnforceNuGetAudit=true
 
       - name: Build and run smoke tests
         run: dotnet test tests/KeyPressCounter.SmokeTests/KeyPressCounter.SmokeTests.csproj --configuration Release --no-restore
 
-      - name: Check vulnerable packages
-        shell: pwsh
-        run: |
-          $output = dotnet list MWH.KeyPressCounter.csproj package --vulnerable --include-transitive
-          $output | Out-String | Write-Host
-          if ($output -match "has no vulnerable packages") {
-            Write-Host "No known vulnerable packages found."
-            exit 0
-          }
-
-          Write-Error "Vulnerable package(s) detected."
-          exit 1
-
       - name: Report outdated packages
-        shell: pwsh
-        run: |
-          dotnet list MWH.KeyPressCounter.csproj package --outdated --include-transitive
+        run: dotnet list KeyLogger.sln package --outdated --include-transitive --no-restore

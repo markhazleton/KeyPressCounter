@@ -4,29 +4,30 @@ on:
   push:
     branches:
       - main
+  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build-release:
     runs-on: windows-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v4
         with:
-          dotnet-version: "10.0.x"
+          fetch-depth: 0
+          persist-credentials: false
 
-      - name: Restore
-        run: dotnet restore MWH.KeyPressCounter.csproj
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
 
-      - name: Build
-        run: dotnet build MWH.KeyPressCounter.csproj --configuration Release --no-restore
+      - name: Restore for Windows x64
+        run: dotnet restore MWH.KeyPressCounter.csproj --runtime win-x64 --locked-mode
 
-      - name: Publish win-x64
-        run: dotnet publish MWH.KeyPressCounter.csproj --configuration Release --runtime win-x64 --self-contained false --no-build -o artifacts/win-x64
+      - name: Publish Windows x64
+        run: dotnet publish MWH.KeyPressCounter.csproj --configuration Release --runtime win-x64 --self-contained false --no-restore -o artifacts/win-x64
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
