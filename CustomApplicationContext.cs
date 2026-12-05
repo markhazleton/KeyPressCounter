@@ -1,5 +1,4 @@
 ﻿using SharpHook;
-using SharpHook.Native;
 using System.Timers;
 using System.Diagnostics;
 using System.Text;

@@ -688,7 +688,7 @@ namespace MWH.KeyPressCounter
 
             this.aboutTechLabel.Text =
                 "  \u2022  .NET 10.0 / Windows Forms\r\n" +
-                "  \u2022  SharpHook v7.1.1  — global keyboard & mouse hook (MIT)\r\n" +
+                "  \u2022  SharpHook v8.0.3  — global keyboard & mouse hook (MIT)\r\n" +
                 "  \u2022  System.Management v10.0.5  — WMI hardware information\r\n" +
                 "  \u2022  Windows Performance Counters  — CPU, memory, disk, network metrics";
             this.aboutTechLabel.Font      = new Font("Segoe UI", 9.5f);
