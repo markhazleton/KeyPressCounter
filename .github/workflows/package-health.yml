@@ -20,10 +20,10 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Restore
-        run: dotnet restore MWH.KeyPressCounter.csproj
+        run: dotnet restore KeyLogger.sln
 
-      - name: Build
-        run: dotnet build MWH.KeyPressCounter.csproj --configuration Release --no-restore
+      - name: Build and run smoke tests
+        run: dotnet test tests/KeyPressCounter.SmokeTests/KeyPressCounter.SmokeTests.csproj --configuration Release --no-restore
 
       - name: Check vulnerable packages
         shell: pwsh
